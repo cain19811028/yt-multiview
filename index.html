@@ -1,0 +1,2225 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>yt-multiview — 專業廣播級多視窗直播監看牆</title>
+
+  <!-- Fonts: Inter, Noto Sans TC, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS Play CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            control: {
+              bg: '#09090B',
+              panel: 'rgba(24, 24, 27, 0.7)',
+              border: 'rgba(255, 255, 255, 0.08)',
+              accent: '#3B82F6',
+              live: '#EF4444',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Lucide Icons UMD -->
+  <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
+
+  <!-- html2canvas for Tactical War-Room Snapshots -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+  <style>
+    :root {
+      --bg-base: #09090B;
+      --glass-bg: rgba(24, 24, 27, 0.72);
+      --glass-border: rgba(255, 255, 255, 0.08);
+      --accent-blue: #3B82F6;
+      --accent-red: #EF4444;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: var(--bg-base);
+      color: #F4F4F5;
+      font-family: 'Inter', 'Noto Sans TC', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Subtle Broadcast Control Room Grid & Ambient Glow */
+    .control-room-backdrop {
+      background-color: #09090B;
+      background-image:
+        radial-gradient(ellipse 75% 45% at 50% -10%, rgba(59, 130, 246, 0.10), transparent 70%),
+        radial-gradient(ellipse 45% 35% at 85% 110%, rgba(239, 68, 68, 0.05), transparent 65%),
+        linear-gradient(to right, rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    }
+
+    .glass-surface {
+      background: rgba(24, 24, 27, 0.70);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .glass-popover {
+      background: rgba(15, 15, 18, 0.90);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
+    /* Live Breathing Dot */
+    @keyframes liveBreathe {
+      0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75), 0 0 8px rgba(239, 68, 68, 0.8);
+      }
+      50% {
+        opacity: 0.7;
+        transform: scale(0.92);
+        box-shadow: 0 0 0 5px rgba(239, 68, 68, 0), 0 0 4px rgba(239, 68, 68, 0.4);
+      }
+    }
+
+    .live-dot {
+      animation: liveBreathe 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+
+    /* Audio Equalizer Animation */
+    @keyframes eqBar {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1); }
+    }
+
+    .eq-bar-1 { animation: eqBar 0.75s ease-in-out infinite; transform-origin: bottom; }
+    .eq-bar-2 { animation: eqBar 0.55s ease-in-out 0.15s infinite; transform-origin: bottom; }
+    .eq-bar-3 { animation: eqBar 0.85s ease-in-out 0.3s infinite; transform-origin: bottom; }
+
+    /* Tile Entrance */
+    @keyframes tileEnter {
+      from {
+        opacity: 0;
+        transform: scale(0.97);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    .stream-tile {
+      animation: tileEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: border-color 0.22s ease, box-shadow 0.25s ease, transform 0.2s ease;
+    }
+
+    .stream-tile:hover {
+      border-color: rgba(255, 255, 255, 0.20);
+    }
+
+    /* Active Solo Audio Glow */
+    .stream-tile.is-solo {
+      border-color: #3B82F6;
+      box-shadow:
+        0 0 0 1px rgba(59, 130, 246, 0.95),
+        0 0 26px rgba(59, 130, 246, 0.38),
+        inset 0 0 20px rgba(59, 130, 246, 0.12);
+    }
+
+    .stream-tile.is-solo:hover {
+      border-color: #60A5FA;
+    }
+
+    /* Ensure YouTube iframe fills tile cleanly */
+    .yt-player-host iframe {
+      position: absolute;
+      inset: 0;
+      width: 100% !important;
+      height: 100% !important;
+      border: 0;
+      display: block;
+    }
+
+    /* Shutter Flash Animation */
+    @keyframes shutterFlash {
+      0% { opacity: 0; }
+      15% { opacity: 0.9; }
+      100% { opacity: 0; }
+    }
+
+    .shutter-flash-active {
+      animation: shutterFlash 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Custom Thin Scrollbar for Popover Lists */
+    .thin-scroll::-webkit-scrollbar { width: 5px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="control-room-backdrop text-zinc-100 antialiased">
+
+  <!-- Main Fullscreen Control Room Shell (95%+ area reserved for video grid) -->
+  <div id="app-shell" class="h-screen w-screen flex flex-col p-1.5 gap-1.5 overflow-hidden">
+
+    <!-- Floating Top Navbar (Ultra-compact 40px Broadcast Bar) -->
+    <header id="top-navbar" class="glass-surface shrink-0 h-10 rounded-xl px-2.5 flex items-center justify-between gap-2 z-30 relative shadow-lg shadow-black/40">
+
+      <!-- Left: Brand Identity + Live Stream Telemetry -->
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="flex items-center gap-2">
+          <!-- Custom Broadcast Multiview Icon -->
+          <div class="w-6 h-6 rounded-md bg-gradient-to-br from-blue-500/25 to-blue-600/10 border border-blue-400/30 flex items-center justify-center relative">
+            <svg class="w-3.5 h-3.5 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="8" height="7" rx="1" />
+              <rect x="13" y="4" width="8" height="7" rx="1" />
+              <rect x="3" y="13" width="8" height="7" rx="1" />
+              <rect x="13" y="13" width="8" height="7" rx="1" />
+            </svg>
+            <span class="live-dot absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-red-500"></span>
+          </div>
+          <span class="font-semibold tracking-tight text-sm text-zinc-100 whitespace-nowrap">
+            yt<span class="text-blue-400">-multiview</span>
+          </span>
+        </div>
+
+        <!-- Stream Counter Indicator -->
+        <div id="stream-counter-pill" class="font-mono text-[11px] font-medium tracking-wider px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.08] text-zinc-300 tabular-nums whitespace-nowrap flex items-center gap-1.5">
+          <span id="counter-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-500 transition-colors"></span>
+          <span id="stream-counter">0 / 12 STREAMS</span>
+        </div>
+
+        <!-- Active Audio Quick Status / Mute All (Hidden when all muted) -->
+        <button
+          id="nav-audio-pill"
+          type="button"
+          title="點擊全部靜音 (快捷鍵 M)"
+          class="hidden items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-500/15 border border-blue-400/35 text-blue-300 hover:bg-blue-500/25 transition text-[11px] font-mono whitespace-nowrap"
+        >
+          <span class="flex items-end gap-[2px] h-2.5" aria-hidden="true">
+            <span class="w-[2px] h-full bg-blue-400 rounded-full eq-bar-1"></span>
+            <span class="w-[2px] h-full bg-blue-400 rounded-full eq-bar-2"></span>
+            <span class="w-[2px] h-full bg-blue-400 rounded-full eq-bar-3"></span>
+          </span>
+          <span id="nav-audio-label">ON AIR: CH-01</span>
+          <i data-lucide="volume-x" class="w-3 h-3 opacity-80"></i>
+        </button>
+
+        <!-- Master Broadcast Clock (Desktop XL+) -->
+        <div id="master-clock" class="hidden xl:flex items-center gap-1.5 font-mono text-[11px] text-zinc-500 tabular-nums pl-1 border-l border-white/[0.08]">
+          <span class="text-[10px] uppercase tracking-widest text-zinc-600">UTC+8</span>
+          <span id="clock-time">00:00:00</span>
+        </div>
+      </div>
+
+      <!-- Center: YouTube URL Input Capsule -->
+      <form id="add-stream-form" class="flex-1 max-w-xl flex items-center gap-1.5 min-w-0">
+        <div class="relative flex-1 min-w-0 flex items-center">
+          <i data-lucide="link-2" class="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 pointer-events-none"></i>
+          <input
+            id="url-input"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="貼上 YouTube 網址 (watch?v= / youtu.be / live/) 按 Enter..."
+            class="w-full h-7 pl-8 pr-7 rounded-lg bg-zinc-950/70 border border-white/[0.08] text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500/70 focus:ring-1 focus:ring-blue-500/40 transition font-sans truncate"
+          />
+          <button
+            id="clear-input-btn"
+            type="button"
+            title="清除輸入"
+            class="hidden absolute right-1.5 text-zinc-500 hover:text-zinc-200 p-0.5 rounded transition"
+          >
+            <i data-lucide="x" class="w-3 h-3"></i>
+          </button>
+        </div>
+
+        <button
+          id="add-stream-btn"
+          type="submit"
+          class="h-7 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-xs font-medium flex items-center gap-1 shrink-0 transition shadow-[0_0_14px_rgba(59,130,246,0.35)] border border-blue-400/30 whitespace-nowrap"
+        >
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">新增視窗</span>
+        </button>
+
+        <!-- Quick Channel Library Popover Trigger -->
+        <div class="relative shrink-0">
+          <button
+            id="presets-toggle-btn"
+            type="button"
+            title="台灣新聞直播快速頻道庫 & 視窗管理"
+            class="h-7 px-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-300 hover:text-white text-xs flex items-center gap-1 transition whitespace-nowrap"
+          >
+            <i data-lucide="tv" class="w-3.5 h-3.5 text-blue-400"></i>
+            <span class="hidden lg:inline">頻道庫</span>
+            <i data-lucide="chevron-down" class="w-3 h-3 text-zinc-500"></i>
+          </button>
+
+          <!-- Channel Library Dropdown -->
+          <div
+            id="presets-popover"
+            class="hidden absolute right-0 top-9 w-80 glass-popover rounded-xl p-2.5 z-50"
+          >
+            <div class="flex items-center justify-between pb-2 mb-2 border-b border-white/[0.08]">
+              <div class="flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-red-500 live-dot"></span>
+                <span class="text-xs font-semibold text-zinc-100">即時新聞頻道快速加入</span>
+              </div>
+              <button id="preset-load-4-btn" type="button" class="text-[11px] text-blue-400 hover:text-blue-300 font-medium px-1.5 py-0.5 rounded bg-blue-500/10 border border-blue-500/20 transition">
+                載入預設 4 台
+              </button>
+            </div>
+            <div id="preset-channel-list" class="space-y-1 max-h-80 overflow-y-auto thin-scroll pr-0.5">
+              <!-- Populated by JS -->
+            </div>
+            <div class="pt-2 mt-2 border-t border-white/[0.08] flex items-center justify-between gap-2">
+              <span class="text-[10px] text-zinc-500 font-mono">MAX 12 STREAMS</span>
+              <button
+                id="clear-all-btn"
+                type="button"
+                class="text-[11px] text-red-400 hover:text-red-300 hover:bg-red-500/10 px-2 py-1 rounded-md transition flex items-center gap-1 disabled:opacity-40 disabled:pointer-events-none"
+              >
+                <i data-lucide="trash-2" class="w-3 h-3"></i>
+                清空全部視窗
+              </button>
+            </div>
+          </div>
+        </div>
+      </form>
+
+      <!-- Right: Flexible Layout Switcher + Screenshot Actions -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Layout Segmented Control -->
+        <div id="layout-switcher" class="hidden md:flex items-center p-0.5 rounded-lg bg-zinc-950/80 border border-white/[0.08]" role="group" aria-label="Grid Layout">
+          <button type="button" data-layout="auto" class="layout-btn h-6 px-2 rounded-md text-[11px] font-mono font-medium transition">Auto</button>
+          <button type="button" data-layout="2x2" class="layout-btn h-6 px-2 rounded-md text-[11px] font-mono font-medium transition">2x2</button>
+          <button type="button" data-layout="3x2" class="layout-btn h-6 px-2 rounded-md text-[11px] font-mono font-medium transition">3x2</button>
+          <button type="button" data-layout="3x3" class="layout-btn h-6 px-2 rounded-md text-[11px] font-mono font-medium transition">3x3</button>
+          <button type="button" data-layout="4x3" class="layout-btn h-6 px-2 rounded-md text-[11px] font-mono font-medium transition">4x3</button>
+        </div>
+
+        <!-- Compact Mobile Layout Select -->
+        <select id="layout-select-mobile" class="md:hidden h-7 px-1.5 rounded-lg bg-zinc-950/80 border border-white/[0.08] text-[11px] font-mono text-zinc-200 focus:outline-none">
+          <option value="auto">Auto</option>
+          <option value="2x2">2x2</option>
+          <option value="3x2">3x2</option>
+          <option value="3x3">3x3</option>
+          <option value="4x3">4x3</option>
+        </select>
+
+        <!-- Quick Screenshot Split Button -->
+        <div class="relative flex items-center">
+          <button
+            id="screenshot-btn"
+            type="button"
+            title="擷取目前即時直播畫面 (含所有實況影片內容 PNG)"
+            class="h-7 pl-2.5 pr-2 rounded-l-lg bg-zinc-800/90 hover:bg-zinc-700/90 active:scale-[0.98] border border-white/[0.12] text-zinc-100 text-xs font-medium flex items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <i data-lucide="camera" class="w-3.5 h-3.5 text-blue-400"></i>
+            <span class="hidden sm:inline">擷取戰情畫面</span>
+          </button>
+          <button
+            id="screenshot-menu-btn"
+            type="button"
+            title="切換截圖模式 (即時畫面 / 免授權摘要圖)"
+            class="h-7 px-1.5 rounded-r-lg bg-zinc-800/90 hover:bg-zinc-700/90 border border-l-0 border-white/[0.12] text-zinc-300 hover:text-white flex items-center transition"
+          >
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+          </button>
+
+          <!-- Screenshot Mode Dropdown -->
+          <div
+            id="screenshot-menu"
+            class="hidden absolute right-0 top-9 w-72 glass-popover rounded-xl p-1.5 z-50"
+          >
+            <button
+              id="shot-display-opt"
+              type="button"
+              class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-white/[0.06] transition flex items-start gap-2.5"
+            >
+              <i data-lucide="monitor-dot" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+              <div>
+                <div class="text-xs font-medium text-zinc-100 flex items-center gap-1.5">
+                  <span>完整實況擷取（即時畫面）</span>
+                  <span class="text-[10px] font-mono px-1 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">預設</span>
+                </div>
+                <div class="text-[11px] text-zinc-400 leading-snug mt-0.5">透過螢幕擷取 API 直接拍下包含 YouTube 即時直播內容的完整畫面。</div>
+              </div>
+            </button>
+            <button
+              id="shot-tactical-opt"
+              type="button"
+              class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-white/[0.06] transition flex items-start gap-2.5 mt-0.5"
+            >
+              <i data-lucide="layout-grid" class="w-4 h-4 text-blue-400 shrink-0 mt-0.5"></i>
+              <div>
+                <div class="text-xs font-medium text-zinc-100">版面封面摘要圖（html2canvas）</div>
+                <div class="text-[11px] text-zinc-400 leading-snug mt-0.5">免瀏覽器授權彈窗，改以頻道封面縮圖、標題與時間戳記合成 PNG。</div>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Local file:// Origin Warning Banner (Shown ONLY when opened via file://) -->
+    <div id="file-protocol-banner" class="hidden shrink-0 glass-surface rounded-lg px-3 py-1.5 border-amber-500/30 bg-amber-950/30 items-center justify-between gap-3 text-xs z-20">
+      <div class="flex items-center gap-2 min-w-0">
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400 shrink-0"></i>
+        <p class="text-amber-200/90 truncate">
+          偵測到以本地檔案 (<code class="font-mono text-amber-300">file://</code>) 開啟，部分 YouTube 直播與 IFrame API 會因跨網域 <code class="font-mono text-amber-300">origin</code> 限制遭拒。建議使用本地 HTTP 伺服器開啟：
+          <code class="font-mono bg-black/40 px-1.5 py-0.5 rounded text-amber-300 ml-1">python -m http.server 8080</code>
+        </p>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="copy-server-cmd-btn" type="button" class="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-[11px] font-medium transition">
+          複製指令
+        </button>
+        <button id="dismiss-file-banner-btn" type="button" title="關閉提醒" class="p-0.5 text-amber-300/70 hover:text-amber-100 transition">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Monitor Stage (Dynamic Video Grid + Empty Onboarding State) -->
+    <main id="monitor-stage" class="flex-1 min-h-0 min-w-0 relative rounded-xl overflow-hidden">
+
+      <!-- Dynamic CSS Grid (Zero extra scrollbars, incremental DOM updates) -->
+      <div
+        id="video-grid"
+        class="hidden w-full h-full gap-1.5 min-h-0 min-w-0"
+      ></div>
+
+      <!-- Empty State Onboarding Card -->
+      <section
+        id="empty-state"
+        class="w-full h-full flex items-center justify-center p-4"
+      >
+        <div class="glass-surface max-w-xl w-full rounded-2xl p-7 sm:p-8 relative overflow-hidden shadow-2xl shadow-black/60">
+          <!-- Subtle Corner Telemetry -->
+          <div class="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-blue-500/50 to-transparent"></div>
+
+          <div class="flex items-center justify-between mb-5">
+            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-red-500/10 border border-red-500/25 text-red-400 text-[11px] font-mono tracking-wider">
+              <span class="w-1.5 h-1.5 rounded-full bg-red-500 live-dot"></span>
+              CONTROL ROOM · STANDBY
+            </div>
+            <span class="font-mono text-[11px] text-zinc-500">UP TO 12 CHANNELS</span>
+          </div>
+
+          <div class="flex items-start gap-4 mb-6">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500/20 to-blue-600/5 border border-blue-400/25 flex items-center justify-center shrink-0">
+              <i data-lucide="monitor-play" class="w-6 h-6 text-blue-400"></i>
+            </div>
+            <div>
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-zinc-50">
+                建立您的多視窗直播電視牆
+              </h1>
+              <p class="text-sm text-zinc-400 mt-1.5 leading-relaxed">
+                在上方貼上任何 YouTube 直播或影片連結（支援 <code class="font-mono text-xs text-zinc-300">watch?v=</code>、<code class="font-mono text-xs text-zinc-300">youtu.be/</code>、<code class="font-mono text-xs text-zinc-300">live/</code>），即可即時同步監看最多 12 台實況畫面。
+              </p>
+            </div>
+          </div>
+
+          <!-- Primary CTA: Load 4 Preset Demo Live Channels -->
+          <button
+            id="load-preset-btn"
+            type="button"
+            class="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-semibold text-sm flex items-center justify-center gap-2.5 transition shadow-[0_0_24px_rgba(59,130,246,0.35)] border border-blue-400/30"
+          >
+            <i data-lucide="zap" class="w-4 h-4"></i>
+            <span>一鍵載入範例直播牆（預設 4 個測試頻道）</span>
+          </button>
+
+          <!-- Feature Highlights -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-5 pt-5 border-t border-white/[0.08]">
+            <div class="rounded-lg bg-white/[0.025] border border-white/[0.06] p-2.5">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                <i data-lucide="volume-2" class="w-3.5 h-3.5 text-blue-400"></i>
+                單一音源切換
+              </div>
+              <p class="text-[11px] text-zinc-500 mt-1 leading-snug">預設靜音自動播放，點擊「聆聽此台」即時獨奏出聲。</p>
+            </div>
+            <div class="rounded-lg bg-white/[0.025] border border-white/[0.06] p-2.5">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                <i data-lucide="layout-grid" class="w-3.5 h-3.5 text-blue-400"></i>
+                彈性矩陣版面
+              </div>
+              <p class="text-[11px] text-zinc-500 mt-1 leading-snug">支援 Auto、2x2 至 4x3 版面，自動儲存狀態不遺失。</p>
+            </div>
+            <div class="rounded-lg bg-white/[0.025] border border-white/[0.06] p-2.5">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                <i data-lucide="camera" class="w-3.5 h-3.5 text-blue-400"></i>
+                戰情快速截圖
+              </div>
+              <p class="text-[11px] text-zinc-500 mt-1 leading-snug">一鍵輸出包含縮圖與頻道資訊的高畫質 PNG 戰情圖。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Camera Shutter Flash Overlay -->
+  <div id="shutter-overlay" class="fixed inset-0 bg-white pointer-events-none opacity-0 z-[100]"></div>
+
+  <!-- Toast Stack -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[90] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // Configuration & Verified Live Taiwan News Presets
+      // =========================================================================
+      const MAX_STREAMS = 12;
+      const STORAGE_KEY = 'yt_multiview_state_v1';
+
+      const PRESET_CHANNELS = [
+        {
+          videoId: 'm_dhMSvUCIc',
+          title: 'TVBS NEWS 55台 24小時直播',
+          channelName: 'TVBS NEWS',
+          defaultPreset: true,
+        },
+        {
+          videoId: 'V1p33hqPrUk',
+          title: '東森新聞 CH51 24小時直播',
+          channelName: '東森新聞 CH51',
+          defaultPreset: true,
+        },
+        {
+          videoId: 'yeYC0mbSIOo',
+          title: '三立新聞 CH54 24小時即時直播',
+          channelName: '三立新聞 LIVE',
+          defaultPreset: true,
+        },
+        {
+          videoId: 'ylYJSBUgaMA',
+          title: '民視新聞 FTV 24小時直播',
+          channelName: '民視新聞網',
+          defaultPreset: true,
+        },
+        {
+          videoId: 'hg4nYb3jE9A',
+          title: '公視新聞 PTS News 24小時直播',
+          channelName: '公視新聞網',
+          defaultPreset: false,
+        },
+        {
+          videoId: 'HHNh7ZBrAgo',
+          title: '台視新聞 TTV NEWS 2026選舉特別報導 LIVE',
+          channelName: '台視新聞 TTV NEWS',
+          defaultPreset: false,
+        },
+        {
+          videoId: 'wM0g8EoUZ_E',
+          title: '華視新聞 CH52 24小時直播',
+          channelName: '華視新聞 CH52',
+          defaultPreset: false,
+        },
+        {
+          videoId: 'TCnaIE_SAtM',
+          title: '中視新聞 LIVE 24小時直播',
+          channelName: '中視新聞 CTV',
+          defaultPreset: false,
+        },
+        {
+          videoId: '4xrLbvS3Ex8',
+          title: '中天新聞 2026九合一直擊全台投票特別報導',
+          channelName: '中天新聞 CtiNews',
+          defaultPreset: false,
+        },
+        {
+          videoId: 'uZa0mMuiF2c',
+          title: '中時新聞網 2026九合一選舉投票日直播',
+          channelName: '中時新聞網 ChinaTimes',
+          defaultPreset: false,
+        },
+        {
+          videoId: 'l1-S8DHMePw',
+          title: '鏡電視 2026九合一選舉決戰日直播',
+          channelName: '鏡電視直播台',
+          defaultPreset: false,
+        },
+        {
+          videoId: 'SoY0Qek6sFk',
+          title: '壹電視 2026九合一大選全台開票直播',
+          channelName: '壹電視 NEXT TV',
+          defaultPreset: false,
+        },
+        {
+          videoId: '03CkdiWvcts',
+          title: '年代新聞 2026九合一大選全台開票直播',
+          channelName: '年代新聞 ERA NEWS',
+          defaultPreset: false,
+        },
+        {
+          videoId: 'EgKXQZ1J_3w',
+          title: '中央社 2026大選開票LIVE',
+          channelName: '中央社 CNA',
+          defaultPreset: false,
+        },
+      ];
+
+      const PRESET_MAP = new Map(PRESET_CHANNELS.map((c) => [c.videoId, c]));
+
+      const LAYOUT_PRESETS = {
+        auto: null,
+        '2x2': { cols: 2, rows: 2 },
+        '3x2': { cols: 3, rows: 2 },
+        '3x3': { cols: 3, rows: 3 },
+        '4x3': { cols: 4, rows: 3 },
+      };
+
+      // =========================================================================
+      // Application State
+      // =========================================================================
+      const state = {
+        streams: [],        // Array<{ id, videoId, url, title, channelName, addedAt }>
+        layout: 'auto',     // 'auto' | '2x2' | '3x2' | '3x3' | '4x3'
+        activeAudioId: null,
+        isCapturing: false,
+      };
+
+      const players = new Map();       // streamId -> controller { mute, unMute, destroy, getTitle, ready }
+      const tileElements = new Map();  // streamId -> HTMLElement
+      const thumbnailCache = new Map();// videoId -> dataURL (CORS-safe cached image)
+      const pendingYtQueue = [];
+      let ytApiReady = false;
+      let ytApiFailed = false;
+      let uidSeed = 0;
+
+      // =========================================================================
+      // DOM References
+      // =========================================================================
+      const dom = {
+        appShell: document.getElementById('app-shell'),
+        videoGrid: document.getElementById('video-grid'),
+        emptyState: document.getElementById('empty-state'),
+        streamCounter: document.getElementById('stream-counter'),
+        streamCounterPill: document.getElementById('stream-counter-pill'),
+        counterDot: document.getElementById('counter-dot'),
+        navAudioPill: document.getElementById('nav-audio-pill'),
+        navAudioLabel: document.getElementById('nav-audio-label'),
+        clockTime: document.getElementById('clock-time'),
+        addForm: document.getElementById('add-stream-form'),
+        urlInput: document.getElementById('url-input'),
+        clearInputBtn: document.getElementById('clear-input-btn'),
+        presetsToggleBtn: document.getElementById('presets-toggle-btn'),
+        presetsPopover: document.getElementById('presets-popover'),
+        presetChannelList: document.getElementById('preset-channel-list'),
+        presetLoad4Btn: document.getElementById('preset-load-4-btn'),
+        clearAllBtn: document.getElementById('clear-all-btn'),
+        loadPresetBtn: document.getElementById('load-preset-btn'),
+        layoutButtons: Array.from(document.querySelectorAll('.layout-btn')),
+        layoutSelectMobile: document.getElementById('layout-select-mobile'),
+        screenshotBtn: document.getElementById('screenshot-btn'),
+        screenshotMenuBtn: document.getElementById('screenshot-menu-btn'),
+        screenshotMenu: document.getElementById('screenshot-menu'),
+        shotTacticalOpt: document.getElementById('shot-tactical-opt'),
+        shotDisplayOpt: document.getElementById('shot-display-opt'),
+        shutterOverlay: document.getElementById('shutter-overlay'),
+        toastContainer: document.getElementById('toast-container'),
+        fileBanner: document.getElementById('file-protocol-banner'),
+        copyServerCmdBtn: document.getElementById('copy-server-cmd-btn'),
+        dismissFileBannerBtn: document.getElementById('dismiss-file-banner-btn'),
+      };
+
+      // =========================================================================
+      // Utility Helpers
+      // =========================================================================
+      function generateStreamId() {
+        uidSeed += 1;
+        return `stm_${Date.now().toString(36)}_${uidSeed}`;
+      }
+
+      function getSafeOrigin() {
+        const origin = window.location.origin;
+        if (!origin || origin === 'null' || window.location.protocol === 'file:') {
+          return '';
+        }
+        return origin;
+      }
+
+      function formatClock(date = new Date()) {
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+      }
+
+      function formatFileTimestamp(date = new Date()) {
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+      }
+
+      function formatDisplayTimestamp(date = new Date()) {
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+      }
+
+      /**
+       * Extract 11-character YouTube Video ID from watch, youtu.be, live, shorts, embed, or raw ID.
+       */
+      function extractYouTubeId(rawInput) {
+        if (!rawInput || typeof rawInput !== 'string') return null;
+        const trimmed = rawInput.trim();
+        if (!trimmed) return null;
+
+        // Direct 11-character Video ID
+        if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
+          return trimmed;
+        }
+
+        const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+        try {
+          const url = new URL(normalized);
+          const host = url.hostname.toLowerCase().replace(/^www\./, '');
+          let candidate = null;
+
+          if (host === 'youtu.be') {
+            candidate = url.pathname.split('/').filter(Boolean)[0] || null;
+          } else if (
+            host === 'youtube.com' ||
+            host === 'm.youtube.com' ||
+            host === 'music.youtube.com' ||
+            host === 'youtube-nocookie.com'
+          ) {
+            if (url.pathname === '/watch' || url.pathname === '/watch/') {
+              candidate = url.searchParams.get('v');
+            } else {
+              const match = url.pathname.match(/^\/(?:live|embed|shorts|v)\/([a-zA-Z0-9_-]{11})(?:[/?#]|$)/);
+              if (match) {
+                candidate = match[1];
+              } else if (url.searchParams.has('v')) {
+                candidate = url.searchParams.get('v');
+              }
+            }
+          }
+
+          if (candidate && /^[a-zA-Z0-9_-]{11}$/.test(candidate)) {
+            return candidate;
+          }
+        } catch {
+          // Fallback regex scan for partial URLs
+          const fallbackMatch = trimmed.match(/(?:v=|youtu\.be\/|\/live\/|\/embed\/|\/shorts\/)([a-zA-Z0-9_-]{11})/);
+          if (fallbackMatch) return fallbackMatch[1];
+        }
+
+        return null;
+      }
+
+      // =========================================================================
+      // Toast Notification System
+      // =========================================================================
+      function showToast(message, type = 'info', duration = 3600) {
+        const palette = {
+          info: {
+            border: 'border-blue-500/40',
+            icon: 'info',
+            iconColor: 'text-blue-400',
+          },
+          success: {
+            border: 'border-emerald-500/40',
+            icon: 'check-circle-2',
+            iconColor: 'text-emerald-400',
+          },
+          warning: {
+            border: 'border-amber-500/40',
+            icon: 'alert-triangle',
+            iconColor: 'text-amber-400',
+          },
+          error: {
+            border: 'border-red-500/40',
+            icon: 'alert-circle',
+            iconColor: 'text-red-400',
+          },
+        }[type] || {
+          border: 'border-white/15',
+          icon: 'info',
+          iconColor: 'text-blue-400',
+        };
+
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto glass-popover ${palette.border} rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-zinc-100 shadow-2xl transform translate-y-2 opacity-0 transition-all duration-200`;
+
+        const iconEl = document.createElement('i');
+        iconEl.setAttribute('data-lucide', palette.icon);
+        iconEl.className = `w-4 h-4 shrink-0 ${palette.iconColor}`;
+
+        const textEl = document.createElement('span');
+        textEl.className = 'leading-snug flex-1';
+        textEl.textContent = message;
+
+        toast.appendChild(iconEl);
+        toast.appendChild(textEl);
+        dom.toastContainer.appendChild(toast);
+
+        if (window.lucide) {
+          lucide.createIcons({ nodes: [toast] });
+        }
+
+        requestAnimationFrame(() => {
+          toast.classList.remove('translate-y-2', 'opacity-0');
+        });
+
+        setTimeout(() => {
+          toast.classList.add('translate-y-2', 'opacity-0');
+          setTimeout(() => toast.remove(), 220);
+        }, duration);
+      }
+
+      // =========================================================================
+      // Persistence (localStorage)
+      // =========================================================================
+      function saveState() {
+        try {
+          const payload = {
+            layout: state.layout,
+            streams: state.streams.map((s) => ({
+              id: s.id,
+              videoId: s.videoId,
+              url: s.url,
+              title: s.title,
+              channelName: s.channelName,
+              addedAt: s.addedAt,
+            })),
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (err) {
+          console.warn('無法儲存設定至 localStorage:', err);
+        }
+      }
+
+      function loadSavedState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object') return null;
+
+          const validLayout = Object.prototype.hasOwnProperty.call(LAYOUT_PRESETS, parsed.layout)
+            ? parsed.layout
+            : 'auto';
+
+          const validStreams = Array.isArray(parsed.streams)
+            ? parsed.streams
+                .filter((s) => s && /^[a-zA-Z0-9_-]{11}$/.test(s.videoId))
+                .slice(0, MAX_STREAMS)
+                .map((s) => ({
+                  id: s.id || generateStreamId(),
+                  videoId: s.videoId,
+                  url: s.url || `https://www.youtube.com/watch?v=${s.videoId}`,
+                  title: s.title || PRESET_MAP.get(s.videoId)?.title || `YouTube 串流 (${s.videoId})`,
+                  channelName: s.channelName || PRESET_MAP.get(s.videoId)?.channelName || 'YOUTUBE LIVE',
+                  addedAt: s.addedAt || Date.now(),
+                }))
+            : [];
+
+          return { layout: validLayout, streams: validStreams };
+        } catch {
+          return null;
+        }
+      }
+
+      // =========================================================================
+      // YouTube IFrame Player API Loader + Dual Fallback Controller
+      // =========================================================================
+      function loadYouTubeIframeAPI() {
+        if (window.YT && typeof window.YT.Player === 'function') {
+          ytApiReady = true;
+          return;
+        }
+
+        window.onYouTubeIframeAPIReady = () => {
+          ytApiReady = true;
+          while (pendingYtQueue.length > 0) {
+            const job = pendingYtQueue.shift();
+            job();
+          }
+        };
+
+        const script = document.createElement('script');
+        script.src = 'https://www.youtube.com/iframe_api';
+        script.async = true;
+        script.onerror = () => {
+          ytApiFailed = true;
+          while (pendingYtQueue.length > 0) {
+            const job = pendingYtQueue.shift();
+            job();
+          }
+        };
+        document.head.appendChild(script);
+
+        // Safety timeout if YouTube IFrame API script is blocked or slow
+        setTimeout(() => {
+          if (!ytApiReady && !ytApiFailed) {
+            ytApiFailed = true;
+            while (pendingYtQueue.length > 0) {
+              const job = pendingYtQueue.shift();
+              job();
+            }
+          }
+        }, 4500);
+      }
+
+      function buildDirectEmbedUrl(videoId) {
+        const params = new URLSearchParams({
+          autoplay: '1',
+          mute: '1',
+          enablejsapi: '1',
+          playsinline: '1',
+          rel: '0',
+          modestbranding: '1',
+        });
+        const safeOrigin = getSafeOrigin();
+        if (safeOrigin) {
+          params.set('origin', safeOrigin);
+        }
+        return `https://www.youtube.com/embed/${videoId}?${params.toString()}`;
+      }
+
+      function mountStreamPlayer(stream, hostElement, errorOverlay) {
+        const mountDirectFallbackIframe = () => {
+          hostElement.innerHTML = '';
+          const iframe = document.createElement('iframe');
+          iframe.src = buildDirectEmbedUrl(stream.videoId);
+          iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+          iframe.allowFullscreen = true;
+          iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+          hostElement.appendChild(iframe);
+
+          const postCmd = (func, args = []) => {
+            try {
+              iframe.contentWindow?.postMessage(
+                JSON.stringify({ event: 'command', func, args }),
+                'https://www.youtube.com'
+              );
+            } catch {
+              // Ignore cross-origin postMessage errors
+            }
+          };
+
+          players.set(stream.id, {
+            mute: () => postCmd('mute'),
+            unMute: () => {
+              postCmd('unMute');
+              postCmd('setVolume', [100]);
+            },
+            destroy: () => {
+              iframe.src = 'about:blank';
+              iframe.remove();
+            },
+          });
+        };
+
+        const initWithYTApi = () => {
+          // Ensure stream wasn't removed while queued
+          if (!tileElements.has(stream.id)) return;
+
+          if (ytApiFailed || !window.YT || typeof window.YT.Player !== 'function') {
+            mountDirectFallbackIframe();
+            return;
+          }
+
+          const mountTarget = document.createElement('div');
+          mountTarget.id = `yt-node-${stream.id}`;
+          mountTarget.className = 'w-full h-full';
+          hostElement.innerHTML = '';
+          hostElement.appendChild(mountTarget);
+
+          const safeOrigin = getSafeOrigin();
+          const playerVars = {
+            autoplay: 1,
+            mute: 1,
+            enablejsapi: 1,
+            playsinline: 1,
+            rel: 0,
+            modestbranding: 1,
+            iv_load_policy: 3,
+          };
+          if (safeOrigin) {
+            playerVars.origin = safeOrigin;
+          }
+
+          try {
+            const ytPlayer = new YT.Player(mountTarget.id, {
+              width: '100%',
+              height: '100%',
+              videoId: stream.videoId,
+              host: 'https://www.youtube.com',
+              playerVars,
+              events: {
+                onReady: (event) => {
+                  const p = event.target;
+                  if (state.activeAudioId === stream.id) {
+                    p.unMute();
+                    p.setVolume(100);
+                  } else {
+                    p.mute();
+                  }
+                  syncTitleFromPlayer(stream, p);
+                },
+                onStateChange: (event) => {
+                  syncTitleFromPlayer(stream, event.target);
+                },
+                onError: (event) => {
+                  handlePlayerError(stream, event.data, errorOverlay);
+                },
+              },
+            });
+
+            players.set(stream.id, {
+              mute: () => {
+                try {
+                  if (typeof ytPlayer.mute === 'function') ytPlayer.mute();
+                } catch {}
+              },
+              unMute: () => {
+                try {
+                  if (typeof ytPlayer.unMute === 'function') ytPlayer.unMute();
+                  if (typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(100);
+                  if (typeof ytPlayer.playVideo === 'function') ytPlayer.playVideo();
+                } catch {}
+              },
+              destroy: () => {
+                try {
+                  if (typeof ytPlayer.destroy === 'function') ytPlayer.destroy();
+                } catch {}
+              },
+            });
+          } catch {
+            mountDirectFallbackIframe();
+          }
+        };
+
+        if (ytApiReady || ytApiFailed) {
+          initWithYTApi();
+        } else {
+          pendingYtQueue.push(initWithYTApi);
+        }
+      }
+
+      function syncTitleFromPlayer(stream, ytPlayer) {
+        try {
+          const data = typeof ytPlayer.getVideoData === 'function' ? ytPlayer.getVideoData() : null;
+          if (data && data.title && data.title.trim()) {
+            const cleanTitle = data.title.trim();
+            if (stream.title !== cleanTitle) {
+              stream.title = cleanTitle;
+              if (data.author && data.author.trim()) {
+                stream.channelName = data.author.trim();
+              }
+              updateTileHeader(stream);
+              saveState();
+            }
+          }
+        } catch {
+          // Ignore unavailable videoData
+        }
+      }
+
+      async function enrichStreamMetadata(stream) {
+        // Avoid noisy CORS issues if opened directly via file://
+        if (!getSafeOrigin()) return;
+        try {
+          const endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${stream.videoId}`)}&format=json`;
+          const res = await fetch(endpoint);
+          if (!res.ok) return;
+          const info = await res.json();
+          if (!tileElements.has(stream.id)) return;
+          if (info.title) stream.title = info.title;
+          if (info.author_name) stream.channelName = info.author_name;
+          updateTileHeader(stream);
+          saveState();
+        } catch {
+          // Silently keep fallback / YT.Player title
+        }
+      }
+
+      function handlePlayerError(stream, code, errorOverlay) {
+        if (!errorOverlay) return;
+        const msgMap = {
+          2: '無效的 YouTube 影片 ID 參數。',
+          5: 'HTML5 播放器無法載入此串流格式。',
+          100: '找不到該影片或直播已設為私人/下架。',
+          101: '頻道主已停用外部網站嵌入播放此直播。',
+          150: '頻道主限制嵌入播放，請至 YouTube 原生頁面觀看。',
+          153: '本地端網域驗證 (origin) 受限，請改用 HTTP 伺服器開啟。',
+        };
+        const reason = msgMap[code] || `串流嵌入受限 (Error ${code})。`;
+        const reasonEl = errorOverlay.querySelector('[data-role="error-reason"]');
+        if (reasonEl) reasonEl.textContent = reason;
+        errorOverlay.classList.remove('hidden');
+        errorOverlay.classList.add('flex');
+      }
+
+      // =========================================================================
+      // Grid Layout Math (1 to 12 streams, Zero Scrollbars)
+      // =========================================================================
+      function computeGridDimensions(count, layoutMode) {
+        const isNarrow = window.innerWidth < 768;
+
+        if (layoutMode !== 'auto' && LAYOUT_PRESETS[layoutMode]) {
+          let { cols, rows } = LAYOUT_PRESETS[layoutMode];
+          if (isNarrow && cols > 2) {
+            cols = 2;
+          }
+          rows = Math.max(rows, Math.ceil(Math.max(1, count) / cols));
+          return { cols, rows };
+        }
+
+        // Auto mode optimized for 16:9 widescreen television wall area
+        if (count <= 1) return { cols: 1, rows: 1 };
+        if (count === 2) return isNarrow ? { cols: 1, rows: 2 } : { cols: 2, rows: 1 };
+        if (count <= 4) return { cols: 2, rows: 2 };
+        if (count <= 6) return isNarrow ? { cols: 2, rows: 3 } : { cols: 3, rows: 2 };
+        if (count <= 9) return isNarrow ? { cols: 2, rows: Math.ceil(count / 2) } : { cols: 3, rows: 3 };
+        return isNarrow ? { cols: 2, rows: Math.ceil(count / 2) } : { cols: 4, rows: 3 };
+      }
+
+      function syncGridLayout() {
+        const count = state.streams.length;
+
+        // Update counter pill
+        dom.streamCounter.textContent = `${count} / ${MAX_STREAMS} STREAMS`;
+        if (count === 0) {
+          dom.counterDot.className = 'w-1.5 h-1.5 rounded-full bg-zinc-500 transition-colors';
+          dom.streamCounterPill.classList.remove('border-amber-500/40', 'text-amber-300');
+        } else if (count >= MAX_STREAMS) {
+          dom.counterDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 transition-colors';
+          dom.streamCounterPill.classList.add('border-amber-500/40', 'text-amber-300');
+        } else {
+          dom.counterDot.className = 'w-1.5 h-1.5 rounded-full bg-red-500 live-dot';
+          dom.streamCounterPill.classList.remove('border-amber-500/40', 'text-amber-300');
+        }
+
+        // Update clear-all button disabled state
+        dom.clearAllBtn.disabled = count === 0;
+
+        // Toggle Empty State vs Video Grid
+        if (count === 0) {
+          dom.videoGrid.classList.add('hidden');
+          dom.videoGrid.classList.remove('grid');
+          dom.emptyState.classList.remove('hidden');
+          dom.emptyState.classList.add('flex');
+          syncAudioNavbarPill();
+          return;
+        }
+
+        dom.emptyState.classList.add('hidden');
+        dom.emptyState.classList.remove('flex');
+        dom.videoGrid.classList.remove('hidden');
+        dom.videoGrid.classList.add('grid');
+
+        // Compute grid tracks
+        const { cols, rows } = computeGridDimensions(count, state.layout);
+        dom.videoGrid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+        dom.videoGrid.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
+
+        // Remove old standby slots without touching active stream tiles
+        dom.videoGrid.querySelectorAll('.standby-slot').forEach((el) => el.remove());
+
+        // Re-index active tiles (CH-01, CH-02...)
+        state.streams.forEach((stream, idx) => {
+          const tile = tileElements.get(stream.id);
+          if (!tile) return;
+          const slotCode = `CH-${String(idx + 1).padStart(2, '0')}`;
+          const slotBadge = tile.querySelector('[data-role="slot-code"]');
+          if (slotBadge) slotBadge.textContent = slotCode;
+        });
+
+        // Add subtle standby slots to complete the broadcast matrix when cells remain
+        const totalSlots = cols * rows;
+        const standbyCount = Math.max(0, totalSlots - count);
+        for (let i = 0; i < standbyCount; i += 1) {
+          const slotNum = count + i + 1;
+          const standbyEl = document.createElement('button');
+          standbyEl.type = 'button';
+          standbyEl.className =
+            'standby-slot min-w-0 min-h-0 w-full h-full rounded-lg border border-dashed border-white/[0.06] bg-zinc-900/20 hover:bg-zinc-900/40 hover:border-blue-500/30 transition flex flex-col items-center justify-center gap-1.5 text-zinc-600 hover:text-zinc-400 group cursor-pointer';
+          standbyEl.title = '點擊輸入框新增頻道至此視窗位置';
+
+          const codeEl = document.createElement('span');
+          codeEl.className = 'font-mono text-[11px] tracking-widest uppercase text-zinc-600 group-hover:text-blue-400 transition';
+          codeEl.textContent = `CH-${String(slotNum).padStart(2, '0')} · STANDBY`;
+
+          const hintEl = document.createElement('span');
+          hintEl.className = 'text-[11px] text-zinc-700 group-hover:text-zinc-400 transition';
+          hintEl.textContent = '+ 貼上網址新增串流';
+
+          standbyEl.appendChild(codeEl);
+          standbyEl.appendChild(hintEl);
+          standbyEl.addEventListener('click', () => {
+            dom.urlInput.focus();
+          });
+
+          dom.videoGrid.appendChild(standbyEl);
+        }
+
+        syncAudioNavbarPill();
+      }
+
+      function syncLayoutControls() {
+        dom.layoutButtons.forEach((btn) => {
+          const active = btn.dataset.layout === state.layout;
+          if (active) {
+            btn.className =
+              'layout-btn h-6 px-2 rounded-md text-[11px] font-mono font-semibold bg-blue-500/20 text-blue-400 border border-blue-500/40 shadow-[0_0_10px_rgba(59,130,246,0.18)] transition';
+          } else {
+            btn.className =
+              'layout-btn h-6 px-2 rounded-md text-[11px] font-mono font-medium text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] border border-transparent transition';
+          }
+        });
+        dom.layoutSelectMobile.value = state.layout;
+      }
+
+      function setLayout(newLayout, notifyOverflow = true) {
+        if (!Object.prototype.hasOwnProperty.call(LAYOUT_PRESETS, newLayout)) return;
+        state.layout = newLayout;
+        syncLayoutControls();
+        syncGridLayout();
+        saveState();
+
+        const preset = LAYOUT_PRESETS[newLayout];
+        if (notifyOverflow && preset && state.streams.length > preset.cols * preset.rows) {
+          showToast(
+            `目前有 ${state.streams.length} 個視窗，已超過 ${newLayout} 預設容量，自動擴展列數以完整顯示。`,
+            'info'
+          );
+        }
+      }
+
+      // =========================================================================
+      // Tile Creation, Solo Audio & Incremental Removal
+      // =========================================================================
+      function updateTileHeader(stream) {
+        const tile = tileElements.get(stream.id);
+        if (!tile) return;
+        const titleEl = tile.querySelector('[data-role="stream-title"]');
+        if (titleEl) {
+          titleEl.textContent = stream.title;
+          titleEl.title = `${stream.channelName ? `[${stream.channelName}] ` : ''}${stream.title}`;
+        }
+      }
+
+      function updateTileAudioVisuals() {
+        state.streams.forEach((stream) => {
+          const tile = tileElements.get(stream.id);
+          if (!tile) return;
+
+          const isSolo = state.activeAudioId === stream.id;
+          tile.classList.toggle('is-solo', isSolo);
+
+          const audioBtn = tile.querySelector('[data-role="audio-btn"]');
+          const onAirBadge = tile.querySelector('[data-role="on-air-badge"]');
+
+          if (audioBtn) {
+            if (isSolo) {
+              audioBtn.className =
+                'h-7 px-2.5 rounded-lg bg-blue-600/95 hover:bg-blue-500 border border-blue-300/60 text-white text-[11px] font-medium flex items-center gap-1.5 shadow-[0_0_16px_rgba(59,130,246,0.55)] opacity-100 transition cursor-pointer';
+              audioBtn.innerHTML = `
+                <span class="flex items-end gap-[2px] h-2.5" aria-hidden="true">
+                  <span class="w-[2px] h-full bg-white rounded-full eq-bar-1"></span>
+                  <span class="w-[2px] h-full bg-white rounded-full eq-bar-2"></span>
+                  <span class="w-[2px] h-full bg-white rounded-full eq-bar-3"></span>
+                </span>
+                <span>正在聆聽</span>
+              `;
+              audioBtn.title = '點擊切換為靜音';
+            } else {
+              audioBtn.className =
+                'h-7 px-2.5 rounded-lg bg-zinc-950/75 hover:bg-blue-600/90 backdrop-blur-md border border-white/15 hover:border-blue-400/60 text-zinc-200 hover:text-white text-[11px] font-medium flex items-center gap-1.5 opacity-60 group-hover:opacity-100 transition cursor-pointer';
+              audioBtn.innerHTML = `
+                <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+                <span>聆聽此台</span>
+              `;
+              audioBtn.title = '切換僅收聽此頻道聲音 (Solo Audio)';
+              if (window.lucide) {
+                lucide.createIcons({ nodes: [audioBtn] });
+              }
+            }
+          }
+
+          if (onAirBadge) {
+            onAirBadge.classList.toggle('hidden', !isSolo);
+            onAirBadge.classList.toggle('inline-flex', isSolo);
+          }
+        });
+
+        syncAudioNavbarPill();
+      }
+
+      function syncAudioNavbarPill() {
+        const idx = state.streams.findIndex((s) => s.id === state.activeAudioId);
+        if (idx === -1) {
+          dom.navAudioPill.classList.add('hidden');
+          dom.navAudioPill.classList.remove('flex');
+          return;
+        }
+        const chCode = `CH-${String(idx + 1).padStart(2, '0')}`;
+        dom.navAudioLabel.textContent = `ON AIR: ${chCode}`;
+        dom.navAudioPill.classList.remove('hidden');
+        dom.navAudioPill.classList.add('flex');
+      }
+
+      function toggleSoloAudio(streamId) {
+        const isCurrentlySolo = state.activeAudioId === streamId;
+
+        if (isCurrentlySolo) {
+          // Mute all
+          const controller = players.get(streamId);
+          controller?.mute();
+          state.activeAudioId = null;
+          updateTileAudioVisuals();
+          return;
+        }
+
+        // Mute every other channel, unmute selected channel
+        state.streams.forEach((s) => {
+          const ctrl = players.get(s.id);
+          if (!ctrl) return;
+          if (s.id === streamId) {
+            ctrl.unMute();
+          } else {
+            ctrl.mute();
+          }
+        });
+
+        state.activeAudioId = streamId;
+        updateTileAudioVisuals();
+      }
+
+      function muteAllStreams() {
+        state.streams.forEach((s) => {
+          players.get(s.id)?.mute();
+        });
+        state.activeAudioId = null;
+        updateTileAudioVisuals();
+      }
+
+      function createTileElement(stream, index) {
+        const tile = document.createElement('article');
+        tile.className =
+          'stream-tile group relative min-w-0 min-h-0 w-full h-full rounded-lg overflow-hidden bg-zinc-950 flex flex-col';
+        tile.dataset.streamId = stream.id;
+        tile.dataset.videoId = stream.videoId;
+
+        // Player Mount Host
+        const playerHost = document.createElement('div');
+        playerHost.className = 'yt-player-host relative w-full h-full bg-black';
+
+        // Top Scrim for HUD legibility
+        const topScrim = document.createElement('div');
+        topScrim.className =
+          'pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/75 via-black/30 to-transparent z-10 opacity-75 group-hover:opacity-100 transition-opacity';
+
+        // Top-Left Channel Identity HUD
+        const topLeftHud = document.createElement('div');
+        topLeftHud.className =
+          'pointer-events-none absolute top-2 left-2 z-20 flex items-center gap-1.5 max-w-[58%]';
+
+        const slotPill = document.createElement('span');
+        slotPill.className =
+          'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-zinc-950/80 backdrop-blur-md border border-white/10 font-mono text-[10px] font-semibold text-zinc-200 shrink-0';
+        slotPill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-red-500 live-dot"></span><span data-role="slot-code">CH-${String(index + 1).padStart(2, '0')}</span>`;
+
+        const onAirBadge = document.createElement('span');
+        onAirBadge.dataset.role = 'on-air-badge';
+        onAirBadge.className =
+          'hidden items-center px-1.5 py-0.5 rounded-md bg-blue-500/25 border border-blue-400/50 font-mono text-[10px] font-semibold text-blue-300 shrink-0';
+        onAirBadge.textContent = 'SOLO';
+
+        const titlePill = document.createElement('span');
+        titlePill.dataset.role = 'stream-title';
+        titlePill.className =
+          'px-2 py-0.5 rounded-md bg-zinc-950/70 backdrop-blur-md border border-white/[0.08] text-[11px] font-medium text-zinc-200 truncate opacity-0 group-hover:opacity-100 transition-opacity duration-200';
+        titlePill.textContent = stream.title;
+        titlePill.title = stream.title;
+
+        topLeftHud.appendChild(slotPill);
+        topLeftHud.appendChild(onAirBadge);
+        topLeftHud.appendChild(titlePill);
+
+        // Top-Right Action HUD (Solo Audio + Remove)
+        const topRightHud = document.createElement('div');
+        topRightHud.className =
+          'absolute top-2 right-2 z-20 flex items-center gap-1.5 pointer-events-auto';
+
+        const audioBtn = document.createElement('button');
+        audioBtn.type = 'button';
+        audioBtn.dataset.role = 'audio-btn';
+        audioBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleSoloAudio(stream.id);
+        });
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.title = '移除此視窗';
+        removeBtn.setAttribute('aria-label', '移除視窗');
+        removeBtn.className =
+          'w-7 h-7 rounded-lg bg-zinc-950/75 hover:bg-red-500/85 backdrop-blur-md border border-white/15 hover:border-red-400/60 text-zinc-300 hover:text-white flex items-center justify-center opacity-35 group-hover:opacity-100 transition-all duration-150 cursor-pointer';
+        removeBtn.innerHTML = `<i data-lucide="x" class="w-3.5 h-3.5"></i>`;
+        removeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          removeStream(stream.id);
+        });
+
+        topRightHud.appendChild(audioBtn);
+        topRightHud.appendChild(removeBtn);
+
+        // Embed Error Fallback Overlay (hidden unless YT reports embed restriction)
+        const errorOverlay = document.createElement('div');
+        errorOverlay.className =
+          'hidden absolute inset-0 z-10 bg-zinc-950/90 backdrop-blur-md flex-col items-center justify-center p-4 text-center';
+        errorOverlay.innerHTML = `
+          <div class="w-9 h-9 rounded-full bg-red-500/15 border border-red-500/30 flex items-center justify-center mb-2">
+            <i data-lucide="tv-2" class="w-4 h-4 text-red-400"></i>
+          </div>
+          <div class="text-xs font-semibold text-zinc-100">無法於視窗內嵌播放</div>
+          <div data-role="error-reason" class="text-[11px] text-zinc-400 mt-1 max-w-xs leading-relaxed"></div>
+          <a href="https://www.youtube.com/watch?v=${stream.videoId}" target="_blank" rel="noopener noreferrer"
+             class="mt-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-[11px] font-medium text-zinc-100 transition">
+            <span>在 YouTube 開啟</span>
+            <i data-lucide="external-link" class="w-3 h-3"></i>
+          </a>
+        `;
+
+        tile.appendChild(playerHost);
+        tile.appendChild(topScrim);
+        tile.appendChild(topLeftHud);
+        tile.appendChild(topRightHud);
+        tile.appendChild(errorOverlay);
+
+        if (window.lucide) {
+          lucide.createIcons({ nodes: [tile] });
+        }
+
+        return { tile, playerHost, errorOverlay };
+      }
+
+      // =========================================================================
+      // Stream Add / Remove / Preset Management
+      // =========================================================================
+      function addStream(rawUrlOrId, customMeta = null, options = { silent: false }) {
+        if (state.streams.length >= MAX_STREAMS) {
+          if (!options.silent) {
+            showToast(`監看牆已達上限 ${MAX_STREAMS} 個視窗，請先移除部分畫面再新增。`, 'warning');
+          }
+          return false;
+        }
+
+        const videoId = extractYouTubeId(rawUrlOrId);
+        if (!videoId) {
+          if (!options.silent) {
+            showToast('無法辨識有效的 YouTube 網址，請貼上 watch?v=、youtu.be/ 或 live/ 連結。', 'error');
+          }
+          return false;
+        }
+
+        const presetInfo = PRESET_MAP.get(videoId);
+        const stream = {
+          id: generateStreamId(),
+          videoId,
+          url: /^https?:\/\//i.test(String(rawUrlOrId).trim())
+            ? String(rawUrlOrId).trim()
+            : `https://www.youtube.com/watch?v=${videoId}`,
+          title: customMeta?.title || presetInfo?.title || `YouTube 串流 (${videoId})`,
+          channelName: customMeta?.channelName || presetInfo?.channelName || 'YOUTUBE LIVE',
+          addedAt: Date.now(),
+        };
+
+        state.streams.push(stream);
+        const idx = state.streams.length - 1;
+        const { tile, playerHost, errorOverlay } = createTileElement(stream, idx);
+
+        tileElements.set(stream.id, tile);
+        dom.videoGrid.appendChild(tile);
+
+        syncGridLayout();
+        updateTileAudioVisuals();
+        saveState();
+
+        mountStreamPlayer(stream, playerHost, errorOverlay);
+        if (!presetInfo) {
+          enrichStreamMetadata(stream);
+        }
+
+        // Pre-warm thumbnail cache for instant screenshot capture
+        warmThumbnailCache(stream.videoId, stream.title, `CH-${String(idx + 1).padStart(2, '0')}`);
+
+        return true;
+      }
+
+      function removeStream(streamId) {
+        const index = state.streams.findIndex((s) => s.id === streamId);
+        if (index === -1) return;
+
+        // Cleanly destroy YT.Player instance
+        const controller = players.get(streamId);
+        if (controller) {
+          controller.destroy();
+          players.delete(streamId);
+        }
+
+        // Remove tile node without disturbing sibling iframes
+        const tile = tileElements.get(streamId);
+        if (tile) {
+          tile.remove();
+          tileElements.delete(streamId);
+        }
+
+        state.streams.splice(index, 1);
+
+        if (state.activeAudioId === streamId) {
+          state.activeAudioId = null;
+        }
+
+        syncGridLayout();
+        updateTileAudioVisuals();
+        saveState();
+      }
+
+      function clearAllStreams() {
+        if (state.streams.length === 0) return;
+
+        state.streams.forEach((s) => {
+          players.get(s.id)?.destroy();
+          players.delete(s.id);
+          tileElements.get(s.id)?.remove();
+          tileElements.delete(s.id);
+        });
+
+        state.streams = [];
+        state.activeAudioId = null;
+        syncGridLayout();
+        updateTileAudioVisuals();
+        saveState();
+        showToast('已清空所有監看視窗。', 'info');
+      }
+
+      function loadDefaultFourPresets() {
+        const defaultChannels = PRESET_CHANNELS.filter((c) => c.defaultPreset);
+        const availableSlots = MAX_STREAMS - state.streams.length;
+
+        if (availableSlots <= 0) {
+          showToast(`監看牆已達上限 ${MAX_STREAMS} 個視窗，無法再載入範例頻道。`, 'warning');
+          return;
+        }
+
+        const existingIds = new Set(state.streams.map((s) => s.videoId));
+        const candidates = defaultChannels.filter((c) => !existingIds.has(c.videoId));
+        const toLoad = (candidates.length > 0 ? candidates : defaultChannels).slice(0, availableSlots);
+
+        let loadedCount = 0;
+        toLoad.forEach((ch) => {
+          const ok = addStream(`https://www.youtube.com/watch?v=${ch.videoId}`, ch, { silent: true });
+          if (ok) loadedCount += 1;
+        });
+
+        if (loadedCount > 0) {
+          showToast(`已載入 ${loadedCount} 個即時新聞直播頻道（預設靜音）。`, 'success');
+        }
+      }
+
+      // =========================================================================
+      // Dual-Engine Screenshot System
+      // =========================================================================
+      function triggerShutterFlash() {
+        dom.shutterOverlay.classList.remove('shutter-flash-active');
+        // Force reflow so rapid consecutive clicks replay animation
+        void dom.shutterOverlay.offsetWidth;
+        dom.shutterOverlay.classList.add('shutter-flash-active');
+      }
+
+      function downloadBlobOrDataUrl(dataUrlOrBlob, filename) {
+        const link = document.createElement('a');
+        if (dataUrlOrBlob instanceof Blob) {
+          const blobUrl = URL.createObjectURL(dataUrlOrBlob);
+          link.href = blobUrl;
+          link.download = filename;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+        } else {
+          link.href = dataUrlOrBlob;
+          link.download = filename;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+        }
+      }
+
+      /**
+       * Generate a sleek broadcast fallback canvas card when remote thumbnail CORS/network fails.
+       */
+      function drawFallbackBroadcastCard(videoId, title, slotCode) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 360;
+        const ctx = canvas.getContext('2d');
+
+        // Dark broadcast gradient
+        const grad = ctx.createLinearGradient(0, 0, 640, 360);
+        grad.addColorStop(0, '#0f172a');
+        grad.addColorStop(0.55, '#09090b');
+        grad.addColorStop(1, '#18181b');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 640, 360);
+
+        // Subtle technical grid
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x <= 640; x += 32) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, 360);
+          ctx.stroke();
+        }
+        for (let y = 0; y <= 360; y += 32) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(640, y);
+          ctx.stroke();
+        }
+
+        // Center broadcast reticle
+        ctx.strokeStyle = 'rgba(59, 130, 246, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(320, 160, 48, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#3B82F6';
+        ctx.font = 'bold 20px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(slotCode || 'LIVE', 320, 167);
+
+        ctx.fillStyle = '#e4e4e7';
+        ctx.font = '600 18px sans-serif';
+        const safeTitle = (title || `YouTube (${videoId})`).slice(0, 32);
+        ctx.fillText(safeTitle, 320, 246);
+
+        ctx.fillStyle = '#71717a';
+        ctx.font = '13px monospace';
+        ctx.fillText(`VIDEO ID: ${videoId}`, 320, 274);
+
+        return canvas.toDataURL('image/png');
+      }
+
+      /**
+       * Load YouTube thumbnail into a clean CORS-safe PNG DataURL so html2canvas never taints.
+       */
+      function resolveSafeThumbnail(videoId, title, slotCode) {
+        if (thumbnailCache.has(videoId)) {
+          return Promise.resolve(thumbnailCache.get(videoId));
+        }
+
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          let settled = false;
+
+          const finishWithFallback = () => {
+            if (settled) return;
+            settled = true;
+            const fallbackUrl = drawFallbackBroadcastCard(videoId, title, slotCode);
+            resolve(fallbackUrl);
+          };
+
+          const timer = setTimeout(finishWithFallback, 3000);
+
+          img.onload = () => {
+            if (settled) return;
+            clearTimeout(timer);
+            try {
+              const canvas = document.createElement('canvas');
+              canvas.width = img.naturalWidth || 480;
+              canvas.height = img.naturalHeight || 360;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0);
+              const dataUrl = canvas.toDataURL('image/png');
+              settled = true;
+              thumbnailCache.set(videoId, dataUrl);
+              resolve(dataUrl);
+            } catch {
+              finishWithFallback();
+            }
+          };
+
+          img.onerror = () => {
+            clearTimeout(timer);
+            finishWithFallback();
+          };
+
+          // Cache-busting query avoids reusing stale non-CORS cached responses
+          img.src = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg?t=${Date.now()}`;
+        });
+      }
+
+      function warmThumbnailCache(videoId, title, slotCode) {
+        resolveSafeThumbnail(videoId, title, slotCode).catch(() => {});
+      }
+
+      /**
+       * Engine 1: Tactical Snapshot via html2canvas + rich thumbnail/telemetry substitution
+       */
+      async function captureTacticalSnapshot() {
+        if (state.isCapturing) return;
+        if (typeof window.html2canvas !== 'function') {
+          showToast('截圖模組尚未載入完成，請確認網路連線後再試。', 'error');
+          return;
+        }
+
+        state.isCapturing = true;
+        closeAllMenus();
+        const captureDate = new Date();
+        const timestampStr = formatDisplayTimestamp(captureDate);
+
+        try {
+          // 1. Pre-resolve all thumbnails into taint-free DataURLs
+          const thumbMap = new Map();
+          await Promise.all(
+            state.streams.map(async (stream, idx) => {
+              const slotCode = `CH-${String(idx + 1).padStart(2, '0')}`;
+              const dataUrl = await resolveSafeThumbnail(stream.videoId, stream.title, slotCode);
+              thumbMap.set(stream.id, dataUrl);
+            })
+          );
+
+          triggerShutterFlash();
+
+          // 2. Render full app shell via html2canvas, replacing cross-origin iframes in cloned DOM
+          const canvas = await window.html2canvas(dom.appShell, {
+            backgroundColor: '#09090B',
+            scale: Math.min(window.devicePixelRatio || 1, 2),
+            useCORS: true,
+            allowTaint: false,
+            logging: false,
+            onclone: (clonedDoc) => {
+              const clonedShell = clonedDoc.getElementById('app-shell');
+              const clonedNav = clonedDoc.getElementById('top-navbar');
+
+              // Ensure glass elements look crisp without backdrop-filter inside canvas render
+              if (clonedNav) {
+                clonedNav.style.background = 'rgba(24, 24, 27, 0.94)';
+              }
+
+              // Hide file:// warning banner from snapshot if desired? Keep UI accurate or refine
+              state.streams.forEach((stream, idx) => {
+                const clonedTile = clonedDoc.querySelector(`[data-stream-id="${stream.id}"]`);
+                if (!clonedTile) return;
+
+                // Prevent tileEnter keyframe from restarting at opacity:0 during clone rendering
+                clonedTile.style.animation = 'none';
+                clonedTile.style.opacity = '1';
+                clonedTile.style.transform = 'none';
+
+                const host = clonedTile.querySelector('.yt-player-host');
+                if (!host) return;
+
+                const isSolo = state.activeAudioId === stream.id;
+                const slotCode = `CH-${String(idx + 1).padStart(2, '0')}`;
+                const thumbSrc = thumbMap.get(stream.id) || '';
+
+                // Replace cross-origin iframe with tactical broadcast snapshot card
+                host.innerHTML = '';
+                const card = clonedDoc.createElement('div');
+                card.style.cssText =
+                  'position:relative;width:100%;height:100%;background:#09090b;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;';
+
+                if (thumbSrc) {
+                  const bgImg = clonedDoc.createElement('img');
+                  bgImg.src = thumbSrc;
+                  bgImg.style.cssText =
+                    'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(0.88);';
+                  card.appendChild(bgImg);
+                }
+
+                // Cinematic dark bottom gradient for text clarity
+                const scrim = clonedDoc.createElement('div');
+                scrim.style.cssText =
+                  'position:absolute;inset:0;background:linear-gradient(180deg,rgba(9,9,11,0.35) 0%,rgba(9,9,11,0.12) 45%,rgba(9,9,11,0.92) 100%);';
+                card.appendChild(scrim);
+
+                // Center subtle Snapshot tag
+                const badgeWrap = clonedDoc.createElement('div');
+                badgeWrap.style.cssText =
+                  'position:relative;z-index:2;padding:12px 14px;display:flex;flex-direction:column;gap:4px;';
+
+                const metaRow = clonedDoc.createElement('div');
+                metaRow.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+
+                const liveChip = clonedDoc.createElement('span');
+                liveChip.style.cssText =
+                  'font-family:monospace;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(239,68,68,0.85);color:#fff;letter-spacing:0.06em;';
+                liveChip.textContent = `${slotCode} · LIVE SNAPSHOT`;
+                metaRow.appendChild(liveChip);
+
+                if (isSolo) {
+                  const soloChip = clonedDoc.createElement('span');
+                  soloChip.style.cssText =
+                    'font-family:monospace;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(59,130,246,0.9);color:#fff;';
+                  soloChip.textContent = '🔊 ON AIR AUDIO';
+                  metaRow.appendChild(soloChip);
+                }
+
+                const titleLine = clonedDoc.createElement('div');
+                titleLine.style.cssText =
+                  'font-size:13px;font-weight:600;color:#f4f4f5;line-height:1.35;text-shadow:0 1px 4px rgba(0,0,0,0.8);';
+                titleLine.textContent = stream.title;
+
+                const subLine = clonedDoc.createElement('div');
+                subLine.style.cssText =
+                  'font-family:monospace;font-size:10px;color:#a1a1aa;display:flex;justify-content:space-between;gap:8px;';
+                const idSpan = clonedDoc.createElement('span');
+                idSpan.textContent = `ID: ${stream.videoId}`;
+                const timeSpan = clonedDoc.createElement('span');
+                timeSpan.textContent = timestampStr;
+                subLine.appendChild(idSpan);
+                subLine.appendChild(timeSpan);
+
+                badgeWrap.appendChild(metaRow);
+                badgeWrap.appendChild(titleLine);
+                badgeWrap.appendChild(subLine);
+                card.appendChild(badgeWrap);
+                host.appendChild(card);
+              });
+
+              // Append crisp War-Room Capture Telemetry Footer inside cloned capture
+              if (clonedShell) {
+                const activeIdx = state.streams.findIndex((s) => s.id === state.activeAudioId);
+                const audioText =
+                  activeIdx >= 0 ? `CH-${String(activeIdx + 1).padStart(2, '0')} ON AIR` : 'ALL MUTED';
+
+                const footerBar = clonedDoc.createElement('div');
+                footerBar.style.cssText =
+                  'flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:6px 12px;border-radius:8px;background:rgba(24,24,27,0.92);border:1px solid rgba(255,255,255,0.08);font-family:monospace;font-size:11px;color:#a1a1aa;';
+
+                const leftFoot = clonedDoc.createElement('span');
+                leftFoot.textContent = `yt-multiview WAR-ROOM SNAPSHOT · LAYOUT: ${state.layout.toUpperCase()} · STREAMS: ${state.streams.length}/${MAX_STREAMS}`;
+
+                const rightFoot = clonedDoc.createElement('span');
+                rightFoot.textContent = `AUDIO: ${audioText} · CAPTURED ${timestampStr}`;
+
+                footerBar.appendChild(leftFoot);
+                footerBar.appendChild(rightFoot);
+                clonedShell.appendChild(footerBar);
+              }
+            },
+          });
+
+          const filename = `yt-multiview-warroom-${formatFileTimestamp(captureDate)}.png`;
+          canvas.toBlob((blob) => {
+            if (blob) {
+              downloadBlobOrDataUrl(blob, filename);
+            } else {
+              downloadBlobOrDataUrl(canvas.toDataURL('image/png'), filename);
+            }
+          }, 'image/png');
+
+          showToast('戰情畫面摘要圖已打包下載為 PNG！', 'success');
+        } catch (err) {
+          console.error('Screenshot failed:', err);
+          showToast('戰情截圖產生失敗，請嘗試使用完整實況螢幕擷取。', 'error');
+        } finally {
+          state.isCapturing = false;
+        }
+      }
+
+      /**
+       * Engine 1 (Default): Live Video Frame Capture via navigator.mediaDevices.getDisplayMedia()
+       * Captures exact real-time YouTube stream frames rendered on screen.
+       */
+      async function captureLiveDisplayFrame() {
+        if (state.isCapturing) return;
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+          showToast('目前環境不支援即時螢幕擷取 API（需於 localhost 或 HTTPS 開啟），改用封面摘要圖。', 'warning', 4500);
+          await captureTacticalSnapshot();
+          return;
+        }
+
+        state.isCapturing = true;
+        closeAllMenus();
+
+        let mediaStream = null;
+        try {
+          let controller;
+          if (typeof window.CaptureController === 'function') {
+            try {
+              controller = new window.CaptureController();
+              if (typeof controller.setFocusBehavior === 'function') {
+                controller.setFocusBehavior('focus-captured-surface');
+              }
+            } catch {
+              controller = undefined;
+            }
+          }
+
+          const preferredConstraints = {
+            video: {
+              displaySurface: 'browser',
+              cursor: 'never',
+            },
+            audio: false,
+            preferCurrentTab: true,
+            selfBrowserSurface: 'include',
+            ...(controller ? { controller } : {}),
+          };
+
+          try {
+            mediaStream = await navigator.mediaDevices.getDisplayMedia(preferredConstraints);
+          } catch (constraintErr) {
+            // Retry with minimal constraints only for constraint incompatibility
+            if (constraintErr && (constraintErr.name === 'OverconstrainedError' || constraintErr.name === 'TypeError')) {
+              mediaStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+            } else {
+              throw constraintErr;
+            }
+          }
+
+          const video = document.createElement('video');
+          video.srcObject = mediaStream;
+          video.muted = true;
+          video.playsInline = true;
+
+          await new Promise((resolve, reject) => {
+            const startPlay = () => video.play().then(resolve).catch(reject);
+            if (video.readyState >= 2) {
+              startPlay();
+            } else {
+              video.onloadeddata = startPlay;
+              video.onerror = reject;
+            }
+          });
+
+          // Wait briefly for browser picker modal fade-out and ensure a decoded live frame
+          await new Promise((r) => setTimeout(r, 150));
+          if (typeof video.requestVideoFrameCallback === 'function') {
+            await Promise.race([
+              new Promise((r) => video.requestVideoFrameCallback(() => r())),
+              new Promise((r) => setTimeout(r, 500)),
+            ]);
+          } else {
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = video.videoWidth || window.innerWidth;
+          canvas.height = video.videoHeight || window.innerHeight;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+          // Stop sharing immediately after capturing single frame
+          mediaStream.getTracks().forEach((track) => track.stop());
+          mediaStream = null;
+          video.srcObject = null;
+
+          triggerShutterFlash();
+
+          const filename = `yt-multiview-live-${formatFileTimestamp(new Date())}.png`;
+          canvas.toBlob((blob) => {
+            if (blob) {
+              downloadBlobOrDataUrl(blob, filename);
+            } else {
+              downloadBlobOrDataUrl(canvas.toDataURL('image/png'), filename);
+            }
+          }, 'image/png');
+
+          showToast('完整即時直播畫面已擷取並儲存為 PNG！', 'success');
+        } catch (err) {
+          if (mediaStream) {
+            mediaStream.getTracks().forEach((track) => track.stop());
+          }
+          if (err && (err.name === 'AbortError' || err.name === 'NotAllowedError')) {
+            showToast('已取消即時畫面擷取。請於彈窗選擇「目前分頁」並允許分享，即可拍下即時內容。', 'info', 4200);
+          } else {
+            console.error('DisplayMedia capture error:', err);
+            showToast('即時螢幕擷取未完成，可從右側下拉選單使用「版面封面摘要圖」。', 'warning', 4200);
+          }
+        } finally {
+          state.isCapturing = false;
+        }
+      }
+
+      // =========================================================================
+      // Popover Menus & Preset Library Rendering
+      // =========================================================================
+      function renderPresetLibraryList() {
+        dom.presetChannelList.innerHTML = '';
+        PRESET_CHANNELS.forEach((ch) => {
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.className =
+            'w-full text-left px-2.5 py-2 rounded-lg hover:bg-white/[0.07] transition flex items-center justify-between gap-2 group';
+
+          const left = document.createElement('div');
+          left.className = 'min-w-0 flex-1';
+
+          const nameEl = document.createElement('div');
+          nameEl.className = 'text-xs font-medium text-zinc-100 truncate';
+          nameEl.textContent = ch.title;
+
+          const idEl = document.createElement('div');
+          idEl.className = 'text-[10px] font-mono text-zinc-500';
+          idEl.textContent = `${ch.channelName} · ${ch.videoId}`;
+
+          left.appendChild(nameEl);
+          left.appendChild(idEl);
+
+          const addPill = document.createElement('span');
+          addPill.className =
+            'shrink-0 px-2 py-0.5 rounded bg-blue-500/15 group-hover:bg-blue-500/30 border border-blue-500/30 text-[11px] font-medium text-blue-300 transition';
+          addPill.textContent = '+ 加入';
+
+          item.appendChild(left);
+          item.appendChild(addPill);
+
+          item.addEventListener('click', () => {
+            const added = addStream(`https://www.youtube.com/watch?v=${ch.videoId}`, ch);
+            if (added) {
+              showToast(`已加入「${ch.channelName}」`, 'success', 2200);
+            }
+          });
+
+          dom.presetChannelList.appendChild(item);
+        });
+      }
+
+      function closeAllMenus() {
+        dom.presetsPopover.classList.add('hidden');
+        dom.screenshotMenu.classList.add('hidden');
+      }
+
+      // =========================================================================
+      // Event Wiring & Initialization
+      // =========================================================================
+      function setupEvents() {
+        // Add Stream Form Submit (Enter key or + Add Button)
+        dom.addForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const raw = dom.urlInput.value.trim();
+          if (!raw) {
+            dom.urlInput.focus();
+            return;
+          }
+
+          // Support pasting multiple URLs separated by newlines or whitespace
+          const tokens = raw.split(/[\s\n,]+/).filter(Boolean);
+          if (tokens.length > 1) {
+            let added = 0;
+            for (const token of tokens) {
+              if (state.streams.length >= MAX_STREAMS) {
+                showToast(`已達上限 ${MAX_STREAMS} 個視窗，其餘網址未加入。`, 'warning');
+                break;
+              }
+              if (addStream(token, null, { silent: true })) {
+                added += 1;
+              }
+            }
+            if (added > 0) {
+              dom.urlInput.value = '';
+              dom.clearInputBtn.classList.add('hidden');
+              showToast(`已批次加入 ${added} 個直播視窗。`, 'success');
+            } else {
+              showToast('未偵測到有效的 YouTube 網址。', 'error');
+            }
+            return;
+          }
+
+          const ok = addStream(raw);
+          if (ok) {
+            dom.urlInput.value = '';
+            dom.clearInputBtn.classList.add('hidden');
+            dom.urlInput.focus();
+          }
+        });
+
+        dom.urlInput.addEventListener('input', () => {
+          dom.clearInputBtn.classList.toggle('hidden', dom.urlInput.value.length === 0);
+        });
+
+        dom.clearInputBtn.addEventListener('click', () => {
+          dom.urlInput.value = '';
+          dom.clearInputBtn.classList.add('hidden');
+          dom.urlInput.focus();
+        });
+
+        // Empty State Load 4 Presets CTA
+        dom.loadPresetBtn.addEventListener('click', loadDefaultFourPresets);
+        dom.presetLoad4Btn.addEventListener('click', () => {
+          loadDefaultFourPresets();
+          closeAllMenus();
+        });
+        dom.clearAllBtn.addEventListener('click', () => {
+          clearAllStreams();
+          closeAllMenus();
+        });
+
+        // Navbar Audio Quick Mute-All Pill
+        dom.navAudioPill.addEventListener('click', muteAllStreams);
+
+        // Layout Switchers
+        dom.layoutButtons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            setLayout(btn.dataset.layout);
+          });
+        });
+        dom.layoutSelectMobile.addEventListener('change', (e) => {
+          setLayout(e.target.value);
+        });
+
+        // Popover Toggles
+        dom.presetsToggleBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const willOpen = dom.presetsPopover.classList.contains('hidden');
+          closeAllMenus();
+          if (willOpen) dom.presetsPopover.classList.remove('hidden');
+        });
+
+        dom.screenshotMenuBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const willOpen = dom.screenshotMenu.classList.contains('hidden');
+          closeAllMenus();
+          if (willOpen) dom.screenshotMenu.classList.remove('hidden');
+        });
+
+        // Screenshot Actions (Default to Live Display API capture for real-time video content)
+        dom.screenshotBtn.addEventListener('click', captureLiveDisplayFrame);
+        dom.shotDisplayOpt.addEventListener('click', captureLiveDisplayFrame);
+        dom.shotTacticalOpt.addEventListener('click', captureTacticalSnapshot);
+
+        // Close Menus on Outside Click
+        document.addEventListener('click', (e) => {
+          if (!dom.presetsPopover.contains(e.target) && !dom.presetsToggleBtn.contains(e.target)) {
+            dom.presetsPopover.classList.add('hidden');
+          }
+          if (!dom.screenshotMenu.contains(e.target) && !dom.screenshotMenuBtn.contains(e.target)) {
+            dom.screenshotMenu.classList.add('hidden');
+          }
+        });
+
+        // File Protocol Banner Actions
+        if (window.location.protocol === 'file:' || !getSafeOrigin()) {
+          dom.fileBanner.classList.remove('hidden');
+          dom.fileBanner.classList.add('flex');
+        }
+        dom.copyServerCmdBtn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText('python -m http.server 8080');
+            showToast('已複製啟動指令：python -m http.server 8080', 'success');
+          } catch {
+            showToast('請於終端機執行：python -m http.server 8080', 'info');
+          }
+        });
+        dom.dismissFileBannerBtn.addEventListener('click', () => {
+          dom.fileBanner.classList.add('hidden');
+          dom.fileBanner.classList.remove('flex');
+        });
+
+        // Responsive Grid Recalculation on Window Resize
+        let resizeTimer = null;
+        window.addEventListener('resize', () => {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => {
+            if (state.streams.length > 0) syncGridLayout();
+          }, 120);
+        });
+
+        // Broadcast Control Shortcuts (only when not typing in input)
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            closeAllMenus();
+            if (document.activeElement === dom.urlInput) dom.urlInput.blur();
+            return;
+          }
+
+          const tag = document.activeElement?.tagName;
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+          if (e.key === '/') {
+            e.preventDefault();
+            dom.urlInput.focus();
+          } else if (e.key.toLowerCase() === 'm') {
+            muteAllStreams();
+          } else if (/^[1-9]$/.test(e.key)) {
+            const idx = Number(e.key) - 1;
+            if (state.streams[idx]) {
+              toggleSoloAudio(state.streams[idx].id);
+            }
+          }
+        });
+      }
+
+      function startClock() {
+        const update = () => {
+          dom.clockTime.textContent = formatClock(new Date());
+        };
+        update();
+        setInterval(update, 1000);
+      }
+
+      function restorePersistedWall() {
+        const saved = loadSavedState();
+        if (!saved) {
+          syncLayoutControls();
+          syncGridLayout();
+          return;
+        }
+
+        state.layout = saved.layout;
+        syncLayoutControls();
+
+        if (saved.streams.length > 0) {
+          saved.streams.forEach((s) => {
+            // Re-add preserving stored metadata, all muted per autoplay policy
+            addStream(s.url || s.videoId, { title: s.title, channelName: s.channelName }, { silent: true });
+          });
+        } else {
+          syncGridLayout();
+        }
+      }
+
+      function bootstrap() {
+        if (window.lucide) {
+          lucide.createIcons();
+        }
+        renderPresetLibraryList();
+        setupEvents();
+        startClock();
+        loadYouTubeIframeAPI();
+        restorePersistedWall();
+      }
+
+      document.addEventListener('DOMContentLoaded', bootstrap);
+    })();
+  </script>
+</body>
+</html>
